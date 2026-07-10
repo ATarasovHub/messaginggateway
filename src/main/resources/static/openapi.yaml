@@ -1,0 +1,136 @@
+openapi: 3.1.0
+info:
+  title: Unified Messaging Gateway API
+  version: 1.0.0
+  description: A single API for channel-aware message delivery with fallback and delivery status tracking.
+servers:
+  - url: http://localhost:8080
+paths:
+  /messages:
+    post:
+      summary: Queue a message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '202':
+          description: Message queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '429':
+          description: Rate limit exceeded
+  /messages/{id}:
+    get:
+      summary: Get message status
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+      responses:
+        '200':
+          description: Message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  /messages/{id}/retry:
+    post:
+      summary: Retry a failed message
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+      responses:
+        '202':
+          description: Message queued again
+  /webhooks/messages/{id}/status:
+    post:
+      summary: Receive a provider status update
+      parameters:
+        - $ref: '#/components/parameters/MessageId'
+        - name: X-Webhook-Secret
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookRequest'
+      responses:
+        '200':
+          description: Updated message
+  /statistics/channels:
+    get:
+      summary: Get message totals grouped by channel and status
+      responses:
+        '200':
+          description: Channel statistics
+components:
+  parameters:
+    MessageId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Channel:
+      type: string
+      enum: [SMS, WHATSAPP, TELEGRAM, EMAIL, RCS, VIBER]
+    Status:
+      type: string
+      enum: [QUEUED, SENT, DELIVERED, FAILED]
+    SendMessageRequest:
+      type: object
+      required: [recipient, content]
+      properties:
+        recipient:
+          type: string
+        content:
+          type: string
+          maxLength: 4000
+        channel:
+          $ref: '#/components/schemas/Channel'
+    WebhookRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/Status'
+        providerMessageId:
+          type: string
+        failureReason:
+          type: string
+    Message:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        recipient:
+          type: string
+        content:
+          type: string
+        requestedChannel:
+          $ref: '#/components/schemas/Channel'
+        channel:
+          $ref: '#/components/schemas/Channel'
+        status:
+          $ref: '#/components/schemas/Status'
+        attempts:
+          type: integer
+        providerMessageId:
+          type: string
+        failureReason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
